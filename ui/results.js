@@ -178,8 +178,8 @@
       ? `${value(`${num(Math.min(result.elapsedSec, load.durationSec))} s / ${num(load.durationSec, 1)} s`)}${waiting ? ' · waiting for open requests' : ''}`
       : `${value(stamp(result.startedAt))} · ${value(num(load.users))} VUs · ramp-up ${value(`${num(load.rampUpSec ?? 0, 1)} s`)} · duration ${value(`${num(result.elapsedSec, 1)} s`)}`;
     return `<section class="card status"><div class="face" data-part="face" data-same="${mood}">${octopus(mood)}</div>
-      <div data-part="say"><div class="title-line"><h1>${esc(result.planName)}</h1>${tag(label(result))}<span>${esc(headline(result))}</span></div>
-        <p class="muted">${facts}</p>
+      <div data-part="say"><div class="title-line"><h1>${esc(result.planName)}</h1>${tag(label(result))}${result.startedBy ? '<span class="tag">AGENT</span>' : ''}<span>${esc(headline(result))}</span></div>
+        <p class="muted">${facts}${result.startedBy ? ` · started by ${esc(result.startedBy)}` : ''}</p>
         <p class="muted">${value(num(s.iterations + s.failedIterations))} iterations, ${value(num(s.failedIterations))} failed</p>
         ${running ? `<progress max="100" value="${Math.min(100, (result.elapsedSec / load.durationSec) * 100).toFixed(1)}" aria-label="Elapsed time"></progress>` : ''}</div>
       <div class="actions"></div></section>`;

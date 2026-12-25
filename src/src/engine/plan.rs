@@ -1,6 +1,7 @@
 use super::template::{render, Source, Vars};
 use regex::Regex;
 use reqwest::{Method, Url};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -10,69 +11,102 @@ pub const MAX_SECONDS: f64 = 3600.0;
 const METHODS: [&str; 7] = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 
 /// A plan as the user edits it. It may be incomplete; `prepare` decides whether it can run.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+// The comments on the fields below are also what AI agents read about the format.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Plan {
+    /// Leave out to create a plan.
     pub id: String,
+    /// Goes up with every save. Send back the one you read, so nobody's changes are lost.
+    pub version: u64,
     pub name: String,
+    /// The scenarios. Each virtual user picks one by weight, sends its steps in order, then picks again.
     pub journeys: Vec<Journey>,
+    /// Constants, used anywhere as {{name}}.
     pub variables: Vec<Pair>,
     pub load: Load,
     pub thresholds: Thresholds,
+    /// Set once an agent has saved it: the person's debug run then asks before it reaches another host.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schemars(skip)]
+    pub changed_by_agent: bool,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+/// A scenario: requests one virtual user sends in order. Cookies and extracted values carry over.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Journey {
+    /// Leave out for a new scenario.
     pub id: String,
     pub name: String,
+    /// Share of virtual users compared with the other scenarios. 0 switches it off.
     pub weight: Option<f64>,
+    /// The requests.
     pub steps: Vec<Step>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+/// One HTTP request.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Step {
+    /// Leave out for a new request. Keep it when changing one: hidden header values are found by it.
     pub id: String,
     pub name: String,
+    /// GET, POST, PUT, PATCH, DELETE, HEAD or OPTIONS.
     pub method: String,
+    /// Full URL. The host may use {{variables}} but not extracted values.
     pub url: String,
     pub headers: Vec<Pair>,
     pub body: String,
+    /// Accepted status codes, comma separated, such as "200, 201". Empty accepts anything below 400.
     pub expect_status: String,
+    /// Values to save from the response for later requests in this scenario.
     pub extract: Vec<Extract>,
+    /// Pause after this request, in milliseconds.
     pub think_ms: Option<f64>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct Pair {
     pub key: String,
     pub value: String,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct Extract {
+    /// The variable to save it as.
     pub name: String,
+    /// "json", "header" or "regex".
     pub from: String,
+    /// A JSON path such as data.token, a header name, or a regular expression with one group.
     pub path: String,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+/// Closed model: each virtual user waits for a response before its next request.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Load {
+    /// Required to run. Virtual users, 1 to 500.
     pub users: Option<f64>,
+    /// Seconds until all virtual users are active. 0 if left out.
     pub ramp_up_sec: Option<f64>,
+    /// Required to run. Total seconds including the ramp-up, up to 3600.
     pub duration_sec: Option<f64>,
+    /// Request timeout in milliseconds. 10000 if left out.
     pub timeout_ms: Option<f64>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+/// Limits that decide PASS or FAIL. All optional.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Thresholds {
+    /// Highest allowed p95 latency in milliseconds.
     pub p95_ms: Option<f64>,
+    /// Highest allowed error rate in percent.
     pub error_rate_pct: Option<f64>,
+    /// Lowest allowed requests per second.
     pub min_rps: Option<f64>,
 }
 

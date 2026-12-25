@@ -24,6 +24,11 @@ impl JsonStore {
         serde_json::from_slice(&text).map_err(|e| format!("The saved file is damaged: {e}"))
     }
 
+    /// Like `get`, but a missing item is not an error.
+    pub fn find(&self, id: &str) -> Result<Option<Value>, String> {
+        if self.file(id)?.exists() { self.get(id).map(Some) } else { Ok(None) }
+    }
+
     /// Writes to a temporary file first, so a crash can't leave half a file.
     pub fn save(&self, id: &str, item: &impl Serialize) -> Result<(), String> {
         let file = self.file(id)?;

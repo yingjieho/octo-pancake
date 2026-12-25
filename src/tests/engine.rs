@@ -1,6 +1,6 @@
 //! Runs the real engine against the practice site on this computer.
 use octo_pancake::engine::plan::{prepare, Plan, Ready};
-use octo_pancake::engine::runner::{run, try_once, RunResult};
+use octo_pancake::engine::runner::{self, try_once, Label, RunResult};
 use octo_pancake::practice::{self, Practice};
 use serde_json::{json, Value};
 use std::sync::{atomic::Ordering, Mutex};
@@ -27,6 +27,11 @@ fn plan(steps: Value, load: Value) -> Plan {
     let mut all = json!({ "users": 2, "rampUpSec": 0, "durationSec": 0.4, "timeoutMs": 3000 });
     all.as_object_mut().unwrap().extend(load.as_object().unwrap().clone());
     serde_json::from_value(json!({ "id": "p", "name": "T", "journeys": [{ "name": "J", "weight": 1, "steps": steps }], "load": all })).unwrap()
+}
+
+/// Runs it the way the app does, with a new id.
+async fn run(ready: Ready, stop: CancellationToken, tick: Duration, on_tick: impl Fn(RunResult)) -> Result<RunResult, String> {
+    runner::run(Label { id: uuid::Uuid::new_v4().to_string(), agent: None }, ready, stop, tick, on_tick).await
 }
 
 async fn go(ready: Ready) -> RunResult {
@@ -165,11 +170,11 @@ async fn results_hold_no_secrets() {
 #[tokio::test(flavor = "multi_thread")]
 async fn try_once_sends_each_step_once_and_skips_after_a_failure() {
     let (site, base) = site().await;
-    let steps = try_once(prepare(plan(journey(&base), json!({ "users": 50 }))).unwrap()).await.unwrap();
+    let steps = try_once(prepare(plan(journey(&base), json!({ "users": 50 }))).unwrap(), &CancellationToken::new()).await.unwrap();
     assert!(steps.iter().all(|s| s.status == Some(200) && s.error.is_none() && !s.skipped));
     assert!(steps[0].preview.contains("practice-token"));
     assert_eq!(site.log.seen.lock().unwrap().len(), 2);
-    let steps = try_once(prepare(plan(json!([{ "url": format!("{base}/broken") }, { "url": base }]), json!({}))).unwrap()).await.unwrap();
+    let steps = try_once(prepare(plan(json!([{ "url": format!("{base}/broken") }, { "url": base }]), json!({}))).unwrap(), &CancellationToken::new()).await.unwrap();
     assert!(steps[0].error.is_some() && steps[1].skipped);
 }
 

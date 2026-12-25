@@ -15,7 +15,15 @@ Open `index.html` in a browser to click through the screens in light and dark. A
 | Runs | [light](runs-light.png) | [dark](runs-dark.png) |
 | Guide | [light](guide-light.png) | [dark](guide-dark.png) |
 | Guide: reading results | [light](guide-results-light.png) | [dark](guide-results-dark.png) |
+| Agents | [light](agents-light.png) | [dark](agents-dark.png) |
+| An agent asks for a host | [light](approve-light.png) | [dark](approve-dark.png) |
 | Confirm target hosts | [light](confirm-light.png) | [dark](confirm-dark.png) |
+
+## Agents
+Lets AI agents use the app, approved by the user on 2026-12-25. The reasons are in `docs/superpowers/specs/2026-12-25-agent-access-design.md`.
+- **Agents** is a tab. It holds the on/off switch, ready setup text to copy, approved hosts and recent activity.
+- The question about a new host starts on Don't allow, and Allow once is the highlighted choice.
+- Built differently from the pictures: the Claude Code command also has `--scope user`, so it works in every folder, and "What agents can see" also mentions URLs.
 
 ## Guide
 A guide inside the app teaches an engineer to use it, asked for by the user on 2026-12-25. The user chose a full page, opened by a button at the bottom right, over a tab in the top bar or a small panel.

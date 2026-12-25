@@ -33,6 +33,11 @@ New here? Press **Guide** at the bottom right. Or press **Add sample plan**, the
 - **Run history:** every finished run is kept, with its result.
 - **Export:** a single-file HTML report, Markdown, CSV or JSON.
 
+**Use it from AI agents**
+- **Built-in MCP server:** Claude Code, Codex and other agents that support MCP can create plans, debug them, run load tests and read results while the app is open.
+- **You stay in charge:** agent access is off until you switch it on. For each new host the app asks you: don't allow, allow once or always allow. No answer within 2 minutes means no.
+- **You see it happen:** agent runs show live with an AGENT label, and you can stop them. The Agents page lists recent activity and approved hosts.
+
 **In the app**
 - **Guide:** the button at the bottom right teaches the app inside the app, from a first run to fixing errors. The small `?` links open the matching topic.
 - **Sample plan:** targets a small server inside the app, so you can practise without touching a real service.
@@ -40,6 +45,27 @@ New here? Press **Guide** at the bottom right. Or press **Add sample plan**, the
 - **Light and dark mode:** follows your computer until you choose.
 - **Keyboard:** Cmd+Enter (Ctrl+Enter on Windows and Linux) starts a run.
 - **An octopus that reacts:** it cheers on PASS, worries about errors and gets dizzy when more than 10% of requests fail.
+
+## Connect an AI agent
+
+1. Open **Agents** and switch on agent access.
+2. Press **Copy** for your agent and paste it: a terminal command for Claude Code, or lines for `~/.codex/config.toml` for Codex. Other agents need the address `http://127.0.0.1:4718/mcp` and the header `Authorization: Bearer <key>` from the copied text.
+3. Restart the agent if it was already running, then ask it for a load test.
+
+| Tool | What it does |
+|---|---|
+| `list_plans`, `get_plan`, `save_plan` | read, create and change plans |
+| `debug_plan`, `get_debug` | send each request once and read the responses |
+| `start_run`, `get_run`, `stop_run` | start a run, follow it, stop a run an agent started |
+| `list_runs` | read past results |
+
+- Only programs on this computer that have the access key can connect. Web pages are refused. **New key** cuts off every connected agent.
+- **Always allow** covers any later agent run against that exact host and port, at any load within the limits.
+- Agents see plans, results and debug responses. Values of headers and variables with secret-looking names are hidden; URLs, request bodies and debug responses are not. An agent could still use a hidden value in a request to a server on this computer, so use test credentials only.
+- An agent may refuse to send a sign-in request, because of its own or your organisation's rules. It can still write the plan, and you can run it in the app.
+- Agents can't delete plans or runs, export files, approve hosts, or start plans that set a `Host` header.
+- Switching agent access off also stops what agents are running.
+- Once an agent has changed a plan, your own debug run asks before it reaches another host, because a saved secret would go wherever its request points.
 
 ## Good to know
 
@@ -51,7 +77,7 @@ New here? Press **Guide** at the bottom right. Or press **Add sample plan**, the
 
 ## Where your data is kept
 
-Plans and runs are JSON files in the app's data folder:
+Plans, runs and `settings.json` (agent access, its key and approved hosts) are JSON files in the app's data folder:
 
 - **macOS:** `~/Library/Application Support/io.github.octo-pancake/`
 - **Windows:** `%APPDATA%\io.github.octo-pancake\`

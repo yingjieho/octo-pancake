@@ -3,7 +3,7 @@
 const root = document.documentElement;
 root.dataset.theme = new URLSearchParams(location.search).get('theme') || 'light';
 const all = (selector, from = document) => [...from.querySelectorAll(selector)];
-const TABS = { Plans: 'home', Runs: 'runs', Running: 'running' };
+const TABS = { Plans: 'home', Runs: 'runs', Agents: 'agents', Running: 'running' };
 for (const screen of all('.screen')) {
   screen.insertAdjacentHTML('afterbegin', `<header class="bar row"><div class="brand row"><img src="img/logo.svg" alt="">OctoPancake</div><nav>${Object.entries(TABS)
     .filter(([name]) => name !== 'Running' || screen.id === 'running')
@@ -54,7 +54,7 @@ function show() {
   all('.toc a').forEach((link) => link.classList.toggle('on', link.hash === `#guide/${topic}`));
   if (id !== 'guide') last = id;
   const button = document.querySelector('.guide-button');
-  button.hidden = id === 'confirm';
+  button.hidden = ['confirm', 'approve'].includes(id);
   button.textContent = id === 'guide' ? '✕ Close guide' : '? Guide';
   button.href = id === 'guide' ? `#${last}` : '#guide/start';
   scrollTo(0, 0);

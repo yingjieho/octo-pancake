@@ -35,9 +35,10 @@ The tests don't open the window. After changing `ui/` or `src/src/lib.rs`, run t
 ## Layout
 
 - `src/src/engine/`: checking plans (`plan.rs`), `{{templates}}` and value extraction (`template.rs`), statistics (`stats.rs`), the load itself (`runner.rs`). Must not use Tauri.
-- `src/src/lib.rs`: commands the window can call, events, export dialog. `store.rs`: JSON files. `practice.rs`: the built-in practice site, also used by the tests.
+- `src/src/lib.rs`: commands the window can call, events, export dialog, copying the agent setup. `store.rs`: JSON files. `practice.rs`: the built-in practice site, also used by the tests.
+- `src/src/service.rs`: the rules for plans, runs and approvals, shared by the window and by AI agents. `agents.rs`: the MCP server and its tools. `approval.rs`: the question about a new host. `mask.rs`: hides secrets from agents. `settings.rs`: agent access, its key and approved hosts. None of them may use Tauri, so the tests can run them.
 - `src/tauri.conf.json`: window, security policy, installer. `tauri.macos.conf.json` overrides the window on macOS, so keep sizes the same in both. `src/icons/` is generated from `ui/logo.svg` with `npx tauri icon`.
-- `src/tests/engine.rs`: runs the real engine against the practice site.
+- `src/tests/engine.rs`: runs the real engine against the practice site. `src/tests/agents.rs`: a real MCP client against the real agent server. It uses `0.0.0.0` as "another host", which stays on this computer.
 - `test/`: JavaScript tests for the exports, results and colours. `theme.test.js` fails if text is hard to read in either mode.
 - `docs/wireframe/`: the approved screen designs and the word list. Draw a new screen there first, and get it approved, before changing the app.
 - `ui/guide.js`: the text of the in-app guide. `test/guide.test.js` checks its limits, error messages and variables against the engine.
@@ -48,6 +49,10 @@ The tests don't open the window. After changing `ui/` or `src/src/lib.rs`, run t
 ## Rules to keep
 
 - **Traffic safety:** `prepare` works out every target site before a run, `start_run` refuses remote ones the person hasn't confirmed, and `runner.rs` blocks any site not on the list. Keep all three, and the limits in `plan.rs`.
+- **Agents ask first:** every way an agent can send traffic goes through `agent_start`, which asks the person about any host that isn't this machine or remembered. What runs is the plan as it was when they were asked. Silence, closing and switching off mean no. The question names every host other than this machine, ignores input for its first 700 ms, and can't return for 5 s after a no. Agents get one run and one debug run at a time, both stopped when access goes off.
+- **Agent server:** listens on 127.0.0.1 only and checks the key, `Host` and `Origin` on every request. The key goes only into `settings.json` and copied text, never into the window, logs or results. Agents get no tool that deletes, exports or approves.
+- **Agents see masked plans:** anything new that returns a plan to an agent goes through `mask()`, and anything that saves one goes through `unmask()` and sets `changed_by_agent`, which makes the person's own debug run ask about other hosts.
+- **Plan versions:** each save raises `version`, and an old copy is refused. The window saves one at a time, and `start_run` and `try_plan` name the version on screen. Replace plan objects in `state.plans` only through `takePlan()`, because an open form is tied to its object.
 - **Tests never contact a real site.** Use `practice.rs`.
 - **No secrets in results:** runs and exports must not contain headers, bodies, variables or URL query strings. A debug run shows responses but must not store them.
 - **Untrusted text:** use `h()` in `app.js`, which inserts text, never HTML, and `esc()` in `results.js`. Keep the content security policy (no inline styles or scripts) and the short permission list in `capabilities/`.

@@ -41,6 +41,15 @@ test('built-in variables in the guide exist', () => {
   for (const name of names) assert.ok(engine.includes(`"${name}"`), name);
 });
 
+test('the guide lists the tools agents really have', () => {
+  const agents = read('src/src/agents.rs');
+  const tools = [...agents.matchAll(/#\[tool\([\s\S]*?async fn (\w+)/g)].map((m) => m[1]).sort();
+  const told = [...page('agents').matchAll(/<code>([a-z]+_[a-z]+)<\/code>/g)].map((m) => m[1]).sort();
+  assert.deepStrictEqual(told, tools);
+  const seconds = Number(read('src/src/service.rs').match(/ANSWER_WITHIN: Duration = Duration::from_secs\((\d+)\)/)[1]);
+  assert.ok(page('agents').includes(`within ${seconds / 60} minutes`));
+});
+
 test('the guide works offline and under the security policy', () => {
   for (const topic of Guide.TOPICS) assert.doesNotMatch(topic.html('x'), /style=|<script|https?:|\son\w+=/, topic.id);
 });

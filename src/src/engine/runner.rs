@@ -25,6 +25,9 @@ pub struct RunResult {
     pub id: String,
     pub plan_id: String,
     pub plan_name: String,
+    /// The AI agent that started it. Missing when a person did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub started_by: Option<String>,
     pub status: &'static str,
     pub verdict: &'static str,
     pub started_at: String,
@@ -401,7 +404,7 @@ impl Shared {
         self.tally().iterations += 1;
     }
 
-    fn result(&self, id: &str, started_at: &str, status: &'static str) -> RunResult {
+    fn result(&self, label: &Label, started_at: &str, status: &'static str) -> RunResult {
         let plan = &self.ready.plan;
         let mut tally = self.tally();
         tally.advance();
@@ -418,7 +421,8 @@ impl Shared {
         let mut series = tally.points.clone();
         series.push(tally.point());
         RunResult {
-            id: id.into(),
+            id: label.id.clone(),
+            started_by: label.agent.clone(),
             plan_id: plan.id.clone(),
             plan_name: plan.name.clone(),
             status,
@@ -451,9 +455,15 @@ impl Shared {
     }
 }
 
+/// What a run is called, and which agent started it.
+#[derive(Debug, Clone)]
+pub struct Label {
+    pub id: String,
+    pub agent: Option<String>,
+}
+
 /// Runs a checked plan to the end. `stop` ends it early; `on_tick` gets a live result.
-pub async fn run(ready: Ready, stop: CancellationToken, tick: Duration, on_tick: impl Fn(RunResult)) -> Result<RunResult, String> {
-    let id = uuid::Uuid::new_v4().to_string();
+pub async fn run(label: Label, ready: Ready, stop: CancellationToken, tick: Duration, on_tick: impl Fn(RunResult)) -> Result<RunResult, String> {
     let started_at = time::OffsetDateTime::now_utc().replace_nanosecond(0).unwrap_or(time::OffsetDateTime::UNIX_EPOCH).format(&Rfc3339).map_err(|e| e.to_string())?;
     let shared = Arc::new(Shared {
         client: client(&ready)?,
@@ -480,11 +490,11 @@ pub async fn run(ready: Ready, stop: CancellationToken, tick: Duration, on_tick:
                 }
             },
             () = &mut deadline, if !shared.closing.is_cancelled() => shared.closing.cancel(),
-            _ = ticker.tick() => on_tick(shared.result(&id, &started_at, "running")),
+            _ = ticker.tick() => on_tick(shared.result(&label, &started_at, "running")),
         }
     }
     let status = if shared.stop.is_cancelled() { "stopped" } else { "completed" };
-    Ok(shared.result(&id, &started_at, status))
+    Ok(shared.result(&label, &started_at, status))
 }
 
 #[derive(Debug, Serialize)]
@@ -498,16 +508,15 @@ pub struct TryStep {
     pub skipped: bool,
 }
 
-/// Sends every journey once, so mistakes show up before any load does. Nothing is stored.
-pub async fn try_once(ready: Ready) -> Result<Vec<TryStep>, String> {
+/// Sends every journey once, so mistakes show up before any load does. Nothing is stored. `stop` skips what is left.
+pub async fn try_once(ready: Ready, stop: &CancellationToken) -> Result<Vec<TryStep>, String> {
     let client = client(&ready)?;
-    let never = CancellationToken::new();
     let mut steps = Vec::new();
     for journey in &ready.journeys {
         let mut visit = Visit::new(&ready.vars, 1, 1);
         let mut broken = false;
         for step in &journey.steps {
-            let outcome = if broken { None } else { perform(&client, step, &mut visit, &ready.origins, true, &never).await };
+            let outcome = if broken || stop.is_cancelled() { None } else { perform(&client, step, &mut visit, &ready.origins, true, stop).await };
             let skipped = outcome.is_none();
             let o = outcome.unwrap_or_default();
             broken |= o.error.is_some();

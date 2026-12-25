@@ -10,6 +10,7 @@ const PRESETS = {
 };
 const state = {
   view: 'home', plans: [], planId: null, runs: [], run: null, live: null, running: false, problems: null, debug: null, debugging: false,
+  agents: { access: {}, hosts: [], activity: [] }, question: null,
   open: new Set(), tabs: new Map(), topic: Guide.TOPICS[0].id, back: null, quick: { method: 'GET', url: '', ...PRESETS.Smoke },
 };
 
@@ -99,16 +100,51 @@ function changed() {
   saveTimer = setTimeout(() => flush().catch(showError), 300);
   setSaved('Saving…');
 }
-async function flush() {
+/** One save at a time: each needs the version number the last one returned. */
+let saving = Promise.resolve();
+function flush() {
   clearTimeout(saveTimer);
+  saving = saving.catch(() => {}).then(saveAll);
+  return saving;
+}
+async function saveAll() {
   const waiting = [...unsaved.values()];
   unsaved.clear();
-  await Promise.all(waiting.map((plan) => invoke('save_plan', { plan }).catch((error) => {
-    if (!unsaved.has(plan.id)) unsaved.set(plan.id, plan); // tried again with the next save
-    setSaved('Not saved');
-    throw error;
-  })));
+  await Promise.all(waiting.map(async (plan) => {
+    let reply;
+    try {
+      reply = await invoke('save_plan', { plan });
+    } catch (error) {
+      if (!unsaved.has(plan.id)) unsaved.set(plan.id, plan); // tried again with the next save
+      setSaved('Not saved');
+      throw error;
+    }
+    if (reply.status === 'saved') plan.version = reply.version;
+    else {
+      if (unsaved.get(plan.id) === plan) unsaved.delete(plan.id); // more typing on the same old copy
+      const newer = (await invoke('list_plans')).find((p) => p.id === plan.id);
+      if (newer) takePlan(newer, 'An agent', true);
+      else toast(`"${plan.name}" no longer exists, so your last edit was not saved.`);
+    }
+  }));
   if (!unsaved.size) setSaved('Saved');
+}
+/** Puts an agent's newer plan in place. Other plans keep their objects, because an open form is tied to its own. */
+const arrived = new Map(); // plans agents saved while the list was loading
+function takePlan(plan, by, refused = false) {
+  arrived.set(plan.id, plan);
+  const at = state.plans.findIndex((p) => p.id === plan.id);
+  if (at >= 0 && plan.version <= state.plans[at].version) {
+    if (refused) toast(`${by} changed "${plan.name}" first, so your last edit was not saved.`);
+    return;
+  }
+  if (at >= 0) state.plans[at] = plan;
+  else state.plans.push(plan);
+  const lost = unsaved.delete(plan.id) || refused;
+  const open = plan.id === state.planId && [state.view, state.view === 'guide' && state.back.view].includes('plan');
+  if (open) Object.assign(state, { debug: null, problems: null });
+  if (open || state.view === 'home') render();
+  if (open || lost) toast(`${by} changed ${open ? 'this plan' : `"${plan.name}"`}, so the newer version is shown.${lost ? ' Your last edit was not saved.' : ''}`);
 }
 function setSaved(text) {
   const label = document.getElementById('saved');
@@ -119,7 +155,10 @@ addEventListener('blur', () => { flush().catch(showError); });
 
 async function loadPlans() {
   await flush();
-  state.plans = (await invoke('list_plans')).sort((a, b) => a.name.localeCompare(b.name));
+  arrived.clear();
+  const loaded = new Map((await invoke('list_plans')).map((plan) => [plan.id, plan]));
+  for (const [id, plan] of arrived) if (!(loaded.get(id)?.version >= plan.version)) loaded.set(id, plan);
+  state.plans = [...loaded.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 async function loadRuns() {
   state.runs = (await invoke('list_runs')).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
@@ -435,14 +474,22 @@ const createPlan = once(async () => {
 const debugRun = guard(async () => {
   if (state.debugging) return;
   const id = state.planId;
+  const seen = currentPlan();
   await flush();
+  if (currentPlan() !== seen) return; // an agent changed it, and a message says so
   // Results come back as one list. Scenarios without a weight are not sent.
   const sent = currentPlan().journeys.filter((journey) => journey.weight > 0).flatMap((journey) => journey.steps.map((step) => step.id));
   Object.assign(state, { debugging: true, debug: null, problems: null });
   render();
   try {
-    const reply = await invoke('try_plan', { id });
-    if (state.planId !== id) return;
+    const send = (confirmed) => invoke('try_plan', { id, version: seen.version, confirmed });
+    let reply = await send([]);
+    if (reply.status === 'confirm') {
+      if (!await ask({ title: 'An agent changed this plan', lead: 'A debug run sends each request once, with its headers and variables, to:', items: reply.origins,
+        text: 'Check the URLs and headers first. A saved secret goes wherever its request points.', action: `Send to ${plural(reply.origins.length, 'host')}` })) return;
+      reply = await send(reply.origins);
+    }
+    if (reply.status === 'confirm' || currentPlan() !== seen) return; // changed meanwhile, so these results are not about it
     if (reply.status === 'problems') {
       state.problems = reply.items;
       main.scrollTop = 0;
@@ -455,12 +502,13 @@ const debugRun = guard(async () => {
 
 // --- Running and results ---
 async function start() {
-  await flush();
-  state.problems = null;
-  const id = state.planId;
   const plan = currentPlan();
+  await flush();
+  if (currentPlan() !== plan) return; // an agent changed it, and a message says so
+  state.problems = null;
+  const { id, version } = plan;
   const started = { name: plan.name, target: target(plan) };
-  let reply = await invoke('start_run', { id, confirmed: [] });
+  let reply = await invoke('start_run', { id, version, confirmed: [] });
   if (reply.status === 'confirm') {
     const { load, journeys } = plan;
     const hosts = plural(reply.origins.length, 'host');
@@ -474,7 +522,7 @@ async function start() {
       action: `Run against ${hosts}`,
     });
     if (!yes) return;
-    reply = await invoke('start_run', { id, confirmed: reply.origins });
+    reply = await invoke('start_run', { id, version, confirmed: reply.origins });
   }
   if (reply.status === 'problems') state.problems = reply.items;
   if (reply.status === 'started') Object.assign(state, { running: true, live: null, started, view: 'live' });
@@ -545,7 +593,7 @@ function runsTable(runs, full) {
   const open = (run) => guard(async () => { state.run = await invoke('get_run', { id: run.id }); go('result'); });
   return grid('runs', heads, runs.map((run) => {
     const { summary: s } = run;
-    return [h('div', { className: 'who' }, art(Results.octopus(Results.moodOf(run), 'still')), link(run.planName, open(run))), h('code', {}, stamp(run.startedAt)),
+    return [h('div', { className: 'who' }, art(Results.octopus(Results.moodOf(run), 'still')), link(run.planName, open(run)), run.startedBy && h('span', { className: 'tag', title: `Started by ${run.startedBy}` }, 'AGENT')), h('code', {}, stamp(run.startedAt)),
       num(run.load.users), secs(run.elapsedSec), num(s.rps, 1), ms(s.p50), ms(s.p95), ms(s.p99), pct(s.errorRatePct), tag(label(run)),
       ...(full ? [h('div', { className: 'row' }, h('button', { type: 'button', className: 'small', 'aria-label': `Open ${run.planName}`, onclick: open(run) }, 'Open'),
         button('Delete', guard(async () => {
@@ -561,8 +609,35 @@ const historyView = () => [h('div', { className: 'row between head' }, h('h1', {
   state.runs.length ? h('section', { className: 'card' }, runsTable(state.runs, true)) : h('section', { className: 'card empty' }, art(Results.octopus('happy')), h('h2', {}, 'No runs yet'),
     h('p', { className: 'muted' }, 'Every finished run is kept here.'), button('Go to plans', goHome, 'primary'))];
 
+/** Shows whether a run is in progress, without redrawing a form or a result someone is busy with. */
+function runChanged() {
+  if (state.view === 'plan') {
+    renderBar();
+    const again = document.getElementById('start');
+    if (!again) return render();
+    again.disabled = state.running;
+    again.replaceChildren(...runLabel());
+  } else if (state.view === 'result') {
+    renderBar();
+    const again = document.getElementById('again');
+    if (again) again.disabled = state.running;
+  } else render();
+}
+
 listen('run', guard(async ({ payload }) => {
+  if (payload.type === 'started') { // by an agent
+    for (const page of [state, state.back]) if (page?.view === 'live') page.view = state.live ? 'result' : 'home'; // someone may be reading the last run
+    if (state.live) state.run = state.live;
+    Object.assign(state, { running: true, live: null, started: { name: payload.plan, target: payload.hosts.map((host) => host.replace(/^https?:\/\//, '')).join(', ') } });
+    runChanged();
+    toast(`${payload.by} started a run of "${payload.plan}". Follow it under Running.`);
+    return;
+  }
   if (payload.type === 'tick') {
+    if (!state.running) { // it started before this window was listening
+      Object.assign(state, { running: true, live: null, started: { name: payload.result.planName, target: '–' } });
+      runChanged();
+    }
     const first = !state.live;
     state.live = payload.result;
     if (state.view !== 'live') return;
@@ -580,20 +655,108 @@ listen('run', guard(async ({ payload }) => {
     if (state.back?.view === 'live') state.back.view = 'plan';
   }
   await loadRuns();
-  if (state.view === 'plan') { // leave the form alone: someone may be typing
-    renderBar();
-    const again = document.getElementById('start');
-    if (again) {
-      again.disabled = false;
-      again.replaceChildren(...runLabel());
-    }
-    else render();
-  } else if (state.view === 'result') { // and leave a result alone that someone is reading
-    renderBar();
-    document.getElementById('again')?.removeAttribute('disabled');
-  } else render();
+  runChanged();
   if (state.view !== 'live' && payload.type === 'done') toast(`${payload.result.planName}: ${Results.label(payload.result)}. ${Results.headline(payload.result)}`);
 }));
+
+// --- Agents ---
+async function loadAgents() {
+  state.agents = await invoke('agent_state');
+}
+const showAgents = guard(async () => { await loadAgents(); go('agents'); });
+
+const SETUP = {
+  claude: ['Connect Claude Code', 'claude mcp add --scope user --transport http octopancake \\\n  http://127.0.0.1:PORT/mcp \\\n  --header "Authorization: Bearer ••••••••"', ['Paste it into a terminal. Copy includes the access key, so don\'t share it.']],
+  codex: ['Connect Codex', '[mcp_servers.octopancake]\nurl = "http://127.0.0.1:PORT/mcp"\nhttp_headers = { Authorization = "Bearer ••••••••" }', ['Add it to ', h('code', {}, '~/.codex/config.toml'), '. Other agents: use the same address and header.']],
+};
+
+function agentsView() {
+  const { access, hosts, activity } = state.agents;
+  const { enabled, port, error } = access;
+  const setup = ([client, [title, text, note]], i) => h('section', { className: 'card' },
+    h('div', { className: 'row between' }, h('h2', {}, title), h('button', { type: 'button', className: `small ${i ? '' : 'primary'}`, disabled: !port, 'aria-label': `Copy: ${title}`,
+      onclick: guard(async () => { await invoke('copy_agent_setup', { client }); toast('Copied, with the access key'); }) }, 'Copy')),
+    h('pre', {}, text.replace('PORT', port || 4718)), h('p', { className: 'muted group' }, note));
+  const outcome = (text) => (/^(PASS|FAIL|Running)$/.test(text) ? tag(text.toUpperCase()) : text);
+  return [
+    h('div', { className: 'head' }, h('h1', {}, 'Agents', help('agents')), h('p', { className: 'muted' }, 'Let AI agents such as Claude Code and Codex build plans, run load tests and read results in this app.')),
+    h('section', { className: 'card row between' },
+      h('div', { className: 'row' },
+        h('button', { type: 'button', id: 'access', className: 'switch', role: 'switch', 'aria-checked': String(Boolean(enabled)), 'aria-label': 'Agent access', onclick: once(async () => { await invoke('set_agent_access', { on: !enabled }); await loadAgents(); render(); }) }, h('i', {})),
+        h('strong', {}, `Agent access is ${enabled ? 'on' : 'off'}`),
+        error ? h('span', { className: 'bad', role: 'alert' }, error)
+          : h('span', { className: 'muted' }, port ? ['Listening on ', h('code', {}, `127.0.0.1:${port}`), ', this machine only, while the app is open'] : 'Agents can\'t connect')),
+      enabled && button('New key', guard(async () => {
+        if (!await ask({ title: 'Replace the access key?', text: 'Every connected agent stops working until you copy the setup to it again.', action: 'Replace key', danger: true })) return;
+        await invoke('new_agent_key');
+        toast('The access key was replaced');
+      }), 'small')),
+    h('div', { className: 'halves' },
+      h('div', {}, Object.entries(SETUP).map(setup)),
+      h('div', {},
+        h('section', { className: 'card' }, h('h2', {}, 'Approved hosts'),
+          hosts.length > 0 && h('table', { className: 'hosts' }, h('tbody', {}, hosts.map(({ origin, since }) => h('tr', {}, h('td', {}, h('code', {}, origin)), h('td', { className: 'muted' }, `since ${since}`),
+            h('td', { className: 'n' }, h('button', { type: 'button', className: 'small quiet danger', 'aria-label': `Remove ${origin}`, onclick: guard(async () => { await invoke('forget_agent_host', { origin }); await loadAgents(); render(); }) }, 'Remove')))))),
+          h('p', { className: 'muted group' }, `${hosts.length ? 'Agents can test these without asking.' : 'None yet.'} This machine is always allowed. Any other host brings up a question.`)),
+        h('section', { className: 'card' }, h('h2', {}, 'What agents can see'),
+          h('p', {}, 'Plans, results and debug responses. Headers and variables that look secret, such as tokens and passwords, are hidden. URLs, request bodies and debug responses are not, so use test credentials only.')))),
+    h('section', { className: 'card' }, h('h2', {}, 'Recent activity'),
+      activity.length ? grid('activity', [['Time'], ['Agent'], ['Action'], ['Plan'], ['Outcome']], activity.map((line) => [h('code', {}, new Date(line.at).toLocaleTimeString('en-GB')), line.agent, line.action, h('strong', {}, line.plan), outcome(line.outcome)]))
+        : h('p', { className: 'muted' }, 'Nothing yet. What agents do shows up here until the app closes.')),
+  ];
+}
+listen('agents', guard(async () => {
+  if (state.view !== 'agents') return;
+  await loadAgents();
+  if (state.view === 'agents') render();
+}));
+listen('plan', ({ payload }) => takePlan(payload.plan, payload.by));
+
+let countdown;
+const READ_FIRST = 700; // ms. A click or key meant for something else must not answer.
+/** Asks the person whether an agent may reach a new host. Waits its turn when another question is open. */
+function showQuestion(question) {
+  const dialog = document.getElementById('question');
+  const other = document.getElementById('dialog');
+  state.question = question;
+  clearInterval(countdown);
+  if (dialog.open) dialog.close();
+  if (!question) return;
+  const until = Date.now() + question.secondsLeft * 1000;
+  if (other.open) {
+    other.addEventListener('close', () => { if (state.question === question) showQuestion({ ...question, secondsLeft: Math.max(0, (until - Date.now()) / 1000) }); }, { once: true });
+    return;
+  }
+  const { id, agent, kind, plan, hosts, known, load, scenarios, requests } = question;
+  const shown = Date.now();
+  const debug = kind === 'debug';
+  const one = hosts.length === 1;
+  const left = h('code', {});
+  const tick = () => { const s = Math.max(0, Math.ceil((until - Date.now()) / 1000)); left.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  tick();
+  countdown = setInterval(tick, 500);
+  // The browser reports a closed dialog late, when the next question may be open. So each answer names its own question.
+  const decide = guard(async (answer) => {
+    if (state.question !== question || Date.now() - shown < READ_FIRST) return;
+    state.question = null;
+    clearInterval(countdown);
+    dialog.close();
+    if (!await invoke('answer_agent', { id, answer })) toast('The question had already ended, so nothing was sent.');
+  });
+  dialog.oncancel = (event) => { event.preventDefault(); decide('refused'); }; // Escape means no
+  const choice = (text, answer, props) => h('button', { type: 'button', onclick: () => decide(answer), ...props }, text);
+  dialog.replaceChildren(
+    h('h2', { id: 'question-title' }, `An agent wants to ${debug ? 'send requests to' : 'load test'} ${one ? 'this host' : `these ${hosts.length} hosts`}`),
+    h('p', {}, h('strong', {}, agent), ` asks to send traffic to ${one ? 'a host that isn\'t' : 'hosts that aren\'t'} this machine:`),
+    h('ul', { tabIndex: hosts.length > 4 ? 0 : -1, 'aria-label': 'Hosts' }, hosts.map((host) => h('li', {}, host, known.includes(host) && h('span', { className: 'muted' }, ' (always allowed)')))),
+    h('dl', {}, [['Plan', plan], ['Load', debug ? 'debug run, each request once' : `${plural(load.users, 'VU')} · ramp-up ${secs(load.rampUpSec ?? 0)} · duration ${secs(load.durationSec)}`],
+      ['Requests', `${plural(scenarios, 'scenario')} · ${plural(requests, 'request')}`]].flatMap(([name, value]) => [h('dt', {}, name), h('dd', {}, value)])),
+    h('p', { className: 'muted' }, `It can degrade or take down the service. Only allow systems you own or are authorised to test. "Always allow" also covers later agent runs against ${one ? 'this host' : 'these hosts'} at any load, up to 500 VUs for 1 hour.`),
+    h('div', { className: 'row between' }, h('span', { className: 'muted' }, 'Not allowed in ', left),
+      h('div', { className: 'row' }, choice('Don\'t allow', 'refused', { autofocus: true }), choice('Always allow', 'always'), choice('Allow once', 'once', { className: 'primary' }))));
+  dialog.showModal();
+}
+listen('question', ({ payload }) => showQuestion(payload));
 
 // --- Guide ---
 const help = (topic) => h('button', { type: 'button', className: 'help', 'aria-label': `Guide: ${Guide.TOPICS.find((t) => t.id === topic).title}`, title: 'Open the guide', onclick: () => openGuide(topic) }, '?');
@@ -632,7 +795,7 @@ function liftBar() {
 }
 function renderBar() {
   const page = { plan: 'home', result: 'history' }[state.view] || state.view;
-  for (const view of ['home', 'history', 'live']) document.getElementById(view).setAttribute('aria-current', current(page === view));
+  for (const view of ['home', 'history', 'agents', 'live']) document.getElementById(view).setAttribute('aria-current', current(page === view));
   document.getElementById('live').hidden = !state.running;
   document.getElementById('guide').textContent = state.view === 'guide' ? '✕ Close guide' : '? Guide';
   document.body.classList.toggle('calm', state.running);
@@ -658,7 +821,7 @@ function render() {
   const sameView = main.className === `view-${state.view}`;
   main.className = `view-${state.view}`;
   const scroll = main.scrollTop;
-  const views = { home: homeView, plan: planView, live: () => resultView(state.live), result: () => resultView(state.run), history: historyView, guide: guideView };
+  const views = { home: homeView, plan: planView, live: () => resultView(state.live), result: () => resultView(state.run), history: historyView, agents: agentsView, guide: guideView };
   const alert = state.view === 'plan' && state.problems && h('section', { className: 'card alert', role: 'alert' },
     h('div', { className: 'row between' }, h('h2', {}, 'Plan has validation errors'), button('Dismiss', () => { state.problems = null; render(); }, 'small quiet')),
     h('ul', {}, state.problems.map((text) => h('li', {}, text))));
@@ -680,14 +843,15 @@ function openPlan(id) {
 if (/Mac/.test(navigator.platform)) document.documentElement.classList.add('mac');
 document.getElementById('home').addEventListener('click', goHome);
 document.getElementById('history').addEventListener('click', showHistory);
+document.getElementById('agents').addEventListener('click', showAgents);
 document.getElementById('live').addEventListener('click', () => go('live'));
 document.getElementById('guide').addEventListener('click', () => (state.view === 'guide' ? closeGuide() : openGuide(state.topic)));
 addEventListener('keydown', (event) => {
   if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey) || event.repeat) return;
-  if (state.running || document.getElementById('dialog').open) return;
+  if (state.running || document.querySelector('dialog[open]')) return;
   event.preventDefault();
   if (state.view === 'home') document.getElementById('quick').requestSubmit();
   else if (state.view === 'plan') document.getElementById('start').click();
 });
 main.addEventListener('scroll', liftBar, { passive: true });
-guard(async () => { await Promise.all([loadPlans(), loadRuns()]); render(); })();
+guard(async () => { await Promise.all([loadPlans(), loadRuns(), loadAgents()]); render(); if (state.agents.question) showQuestion(state.agents.question); })();

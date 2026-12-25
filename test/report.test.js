@@ -40,6 +40,13 @@ test('Markdown keeps table cells intact and shows the verdict', () => {
   assert.match(md, /\| p95 latency \| ≤ 30 ms \| 40 ms \| FAIL \|/);
 });
 
+test('reports name the agent that started a run', () => {
+  const byAgent = { ...run, startedBy: evil };
+  assert.match(exportRun(byAgent, 'md'), /started by \\<\/script\\>/);
+  assert.doesNotMatch(exportRun(run, 'md'), /started by/);
+  assert.ok(!Results.html(byAgent).includes(evil) && Results.html(byAgent).includes('AGENT'));
+});
+
 test('HTML report stands alone and escapes names', () => {
   const html = exportRun(run, 'html');
   assert.ok(!html.includes('<script>alert(1)'));

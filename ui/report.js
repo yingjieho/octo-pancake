@@ -34,7 +34,7 @@
     const judged = ['PASS', 'FAIL'].includes(label(run));
     const parts = [
       `# Load test: ${cell(run.planName)}`,
-      `**${label(run)}.** ${headline(run)}. Started ${stamp(run.startedAt)}, ${num(run.load.users)} VUs, ramp-up ${num(run.load.rampUpSec ?? 0, 1)} s, duration ${num(run.elapsedSec, 1)} s.`,
+      `**${label(run)}.** ${headline(run)}. Started ${stamp(run.startedAt)}, ${num(run.load.users)} VUs, ramp-up ${num(run.load.rampUpSec ?? 0, 1)} s, duration ${num(run.elapsedSec, 1)} s${run.startedBy ? `, started by ${cell(run.startedBy)}` : ''}.`,
       '## Summary',
       table(['Metric', 'Value'], [
         ['Requests', num(s.requests)], ['Throughput', `${num(s.rps, 1)} req/s`], ['Error rate', `${pct(s.errorRatePct)} (${num(s.errors)})`],
