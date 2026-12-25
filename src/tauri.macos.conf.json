@@ -1,0 +1,9 @@
+{
+  "app": {
+    "windows": [{
+      "title": "OctoPancake", "width": 1280, "height": 860, "minWidth": 900, "minHeight": 620,
+      "titleBarStyle": "Overlay", "hiddenTitle": true
+    }]
+  },
+  "bundle": { "targets": ["app", "dmg"] }
+}

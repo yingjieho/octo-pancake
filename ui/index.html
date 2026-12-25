@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OctoPancake</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="app.css">
+  <script src="theme.js"></script>
+</head>
+<body>
+  <header id="bar" data-tauri-drag-region>
+    <div class="brand"><img src="logo.svg" alt="" width="32" height="32">OctoPancake</div>
+    <nav aria-label="Pages">
+      <button id="home" type="button">Plans</button>
+      <button id="history" type="button">Runs</button>
+      <button id="live" type="button" hidden>Running</button>
+    </nav>
+    <button id="theme" type="button"></button>
+  </header>
+  <main id="main"></main>
+  <button id="guide" type="button"></button>
+  <div id="toasts" role="status"></div>
+  <dialog id="dialog"></dialog>
+  <script src="results.js"></script>
+  <script src="report.js"></script>
+  <script src="guide.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
