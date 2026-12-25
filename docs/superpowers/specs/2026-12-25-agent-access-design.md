@@ -50,7 +50,7 @@ Pictures: `docs/wireframe/`, screens `agents` and `approve`.
 - **What masking can't do:** it stops secrets from reaching an agent by accident. An agent set on getting one could still use it in a request to a server it runs on this machine. The Agents page advises test credentials only.
 - **A saved secret doesn't go to a new host unnoticed:** an agent's run asks about the host, and so does the person's own debug run once an agent has changed the plan (once per host until the app closes). Hosts on this machine never ask.
 - **Connection:** listens on 127.0.0.1 only. Every request needs the access key, a local `Host`, and no foreign `Origin`, or it is refused. Requests over 1 MB are refused.
-- **Access key:** 32 random bytes, made on first use. Kept with the approved hosts in `settings.json` in the app's data folder, readable only by the person's account. The Rust side puts it straight on the clipboard, so the window never holds it.
+- **Access key:** 32 random bytes, made on first use. Kept with the approved hosts in `settings.json` in the app's data folder, `.octopancake`, readable only by the person's account. The Rust side puts it straight on the clipboard, so the window never holds it.
 - **What was shown is what runs:** the plan is checked and frozen when the question opens, so changing it meanwhile has no effect.
 - **Hard to answer by mistake:** the question ignores clicks and keys for its first 700 ms, keeps hosts and buttons in view however long the names are, and can't come back for 5 s after a refusal or withdrawal.
 - **Every other host is named,** also the ones that are always allowed. Agents can't start plans with a `Host` header, which could name another site.
