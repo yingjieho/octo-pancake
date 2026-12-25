@@ -175,7 +175,11 @@ pub fn run() {
         .setup(|app| {
             let data = match std::env::var_os("OCTOPANCAKE_HOME") {
                 Some(folder) => folder.into(),
-                None => home::prepare(&app.path().data_dir()?.join(".octopancake"), &app.path().app_data_dir()?),
+                None => {
+                    let folder = app.path().data_dir()?;
+                    // Version 0.3.0 used ".octopancake", and 0.2.0 the folder named after the app's identifier.
+                    home::prepare(&folder.join("OctoPancake"), &[&folder.join(".octopancake"), &app.path().app_data_dir()?])
+                }
             };
             let handle = app.handle().clone();
             let options = Options { port: service::PORT, answer_within: service::ANSWER_WITHIN, pause: service::PAUSE };

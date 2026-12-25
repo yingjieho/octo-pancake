@@ -77,16 +77,16 @@ New here? Press **Guide** at the bottom right. Or press **Add sample plan**, the
 
 ## Where your data is kept
 
-Plans, runs and `settings.json` (agent access, its key and approved hosts) are JSON files in a `.octopancake` folder. The app comes without any plans; each person's are created there, in `plans/`.
+Plans, runs and `settings.json` (agent access, its key and approved hosts) are JSON files in an `OctoPancake` folder. The app comes without any plans; each person's are created there, in `plans/`.
 
-- **macOS:** `~/Library/Application Support/.octopancake/`
-- **Windows:** `%APPDATA%\.octopancake\`
-- **Linux:** `~/.local/share/.octopancake/`
+- **macOS:** `~/Library/Application Support/OctoPancake/`
+- **Windows:** `%APPDATA%\OctoPancake\`
+- **Linux:** `~/.local/share/OctoPancake/`
 
-The name starts with a dot, so Finder hides it: press Cmd+Shift+. to show it, or run `open ~/Library/Application\ Support/.octopancake`.
+To open it on macOS, run `open ~/Library/Application\ Support/OctoPancake`.
 
 - Reinstalling or updating the app keeps them. To back them up, copy the folder. To start afresh, quit the app and delete it.
-- Data from version 0.2.0, kept in `io.github.octo-pancake` beside it, is moved there the first time a newer version opens.
+- Data from versions 0.2.0 (`io.github.octo-pancake`) and 0.3.0 (`.octopancake`), kept beside it, is moved there the first time a newer version opens.
 - Set `OCTOPANCAKE_HOME` to use another folder.
 
 ## Test and build
