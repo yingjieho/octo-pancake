@@ -19,7 +19,7 @@
 
 ## Behaviour (builder's calls)
 - Closed model: each user sends, waits for the reply, then continues. Users start evenly across the ramp-up.
-- Plans, runs and settings are JSON files in `.octopancake` in the system's app data folder (`~/Library/Application Support` on macOS), readable only by the person's account. The user chose this place; the cache folder was ruled out because the system may empty it. Older data moves there once, all of it or nothing, and never overwrites newer data. The app ships without plans.
+- Plans, runs and settings are JSON files in `OctoPancake` in the system's app data folder (`~/Library/Application Support` on macOS), readable only by the person's account. It is named after the app, as is usual there; the cache folder was ruled out because the system may empty it. Older data moves there once, all of it or nothing, and never overwrites newer data. The app ships without plans.
 - Each iteration picks a scenario by weight and starts with fresh cookies and extracted values. A failed request ends that iteration. The code and saved files still call these journeys and steps, so old data opens.
 - Success is any status below 400 unless the step lists expected statuses. Redirects are not followed.
 - Response time covers the full reply. Timeouts count in the percentiles; connection failures don't, as they have no response time.
