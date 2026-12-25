@@ -2,6 +2,7 @@ pub mod agents;
 pub mod approval;
 mod awake;
 pub mod engine;
+mod home;
 pub mod mask;
 pub mod practice;
 pub mod service;
@@ -172,7 +173,10 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let data = app.path().app_data_dir()?;
+            let data = match std::env::var_os("OCTOPANCAKE_HOME") {
+                Some(folder) => folder.into(),
+                None => home::prepare(&app.path().data_dir()?.join(".octopancake"), &app.path().app_data_dir()?),
+            };
             let handle = app.handle().clone();
             let options = Options { port: service::PORT, answer_within: service::ANSWER_WITHIN, pause: service::PAUSE };
             let service = Service::open(&data, options, move |event| show(&handle, event));

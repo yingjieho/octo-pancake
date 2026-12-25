@@ -19,13 +19,14 @@
 
 ## Behaviour (builder's calls)
 - Closed model: each user sends, waits for the reply, then continues. Users start evenly across the ramp-up.
+- Plans, runs and settings are JSON files in `.octopancake` in the system's app data folder (`~/Library/Application Support` on macOS), readable only by the person's account. The user chose this place; the cache folder was ruled out because the system may empty it. Older data moves there once, all of it or nothing, and never overwrites newer data. The app ships without plans.
 - Each iteration picks a scenario by weight and starts with fresh cookies and extracted values. A failed request ends that iteration. The code and saved files still call these journeys and steps, so old data opens.
 - Success is any status below 400 unless the step lists expected statuses. Redirects are not followed.
 - Response time covers the full reply. Timeouts count in the percentiles; connection failures don't, as they have no response time.
 - When time is up no new requests start and open ones may finish. Stop cancels open ones and doesn't count them.
 - Percentiles use 1% wide buckets, so they are accurate to about 0.5%.
 - Limits: 500 users, 1 hour, one run at a time. A run that was stopped early is never marked passed or failed.
-- Hosts must be known before the run. Remote hosts need confirmation, and the engine refuses all others. A debug run needs no confirmation: it sends each request a single time.
+- Hosts must be known before the run. Remote hosts need confirmation, and the engine refuses all others. A debug run sends each request a single time, so it needs no confirmation unless an agent has changed the plan.
 - Runs and exports never hold headers, bodies, variables or URL query strings. Plans hold them as plain text on this computer.
 
 ## Look
